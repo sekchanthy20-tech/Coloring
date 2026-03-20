@@ -112,6 +112,7 @@ export default function App() {
   const [tracingFontSize, setTracingFontSize] = useState(64);
   const [tracingFontFamily, setTracingFontFamily] = useState('"Courier New", Courier, monospace');
   const [paperStyle, setPaperStyle] = useState('plain');
+  const [isExporting, setIsExporting] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const handleGenerate = async () => {
@@ -158,85 +159,114 @@ export default function App() {
 
   const exportToPDF = async () => {
     if (!containerRef.current) return;
+    setIsExporting(true);
     
-    // Save current scroll position
-    const scrollY = window.scrollY;
-    window.scrollTo(0, 0);
+    try {
+      // Save current scroll position
+      const scrollY = window.scrollY;
+      window.scrollTo(0, 0);
 
-    const pdf = new jsPDF('p', 'mm', 'a4');
-    const pages = containerRef.current.querySelectorAll('[id^="page-"]');
-    
-    for (let i = 0; i < pages.length; i++) {
-      const page = pages[i] as HTMLElement;
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pages = containerRef.current.querySelectorAll('[id^="page-"]');
       
-      // Force A4 dimensions for capture
-      const originalStyle = page.style.cssText;
-      page.style.width = '210mm';
-      page.style.height = '297mm';
-      page.style.margin = '0';
-      page.style.boxShadow = 'none';
+      for (let i = 0; i < pages.length; i++) {
+        const page = pages[i] as HTMLElement;
+        
+        // Force A4 dimensions for capture
+        const originalStyle = page.style.cssText;
+        page.style.width = '210mm';
+        page.style.height = '297mm';
+        page.style.margin = '0';
+        page.style.boxShadow = 'none';
 
-      const canvas = await html2canvas(page, { 
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        width: 794, // 210mm at 96dpi * 2 (scale) is roughly this, but html2canvas handles it
-        height: 1123
-      });
+        const canvas = await html2canvas(page, { 
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          width: 794, // 210mm at 96dpi * 2 (scale) is roughly this, but html2canvas handles it
+          height: 1123,
+          backgroundColor: '#ffffff'
+        });
 
-      // Restore style
-      page.style.cssText = originalStyle;
+        // Restore style
+        page.style.cssText = originalStyle;
 
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      if (i > 0) pdf.addPage();
-      pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        if (i > 0) pdf.addPage();
+        pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+      }
+      
+      pdf.save(`DPSS-Kids-Test-${theme}.pdf`);
+      
+      // Restore scroll position
+      window.scrollTo(0, scrollY);
+    } catch (err) {
+      console.error("PDF export failed:", err);
+      alert("Failed to export PDF. Please try again.");
+    } finally {
+      setIsExporting(false);
     }
-    
-    pdf.save(`DPSS-Kids-Test-${theme}.pdf`);
-    
-    // Restore scroll position
-    window.scrollTo(0, scrollY);
   };
 
   const exportToHTML = () => {
     if (!containerRef.current) return;
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>DPSS Kids Test - ${theme}</title>
-          <script src="https://cdn.tailwindcss.com"></script>
-          <style>
-            @media print { .no-print { display: none; } }
-            body { background: #f3f4f6; }
-          </style>
-        </head>
-        <body>
-          <div class="p-8">
-            ${containerRef.current.innerHTML}
-          </div>
-        </body>
-      </html>
-    `;
-    const blob = new Blob([htmlContent], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `DPSS-Kids-Test-${theme}.html`;
-    a.click();
+    setIsExporting(true);
+    try {
+      const htmlContent = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <title>DPSS Kids Test - ${theme}</title>
+            <script src="https://cdn.tailwindcss.com"></script>
+            <style>
+              @media print { .no-print { display: none; } }
+              body { background: #f3f4f6; }
+            </style>
+          </head>
+          <body>
+            <div class="p-8">
+              ${containerRef.current.innerHTML}
+            </div>
+          </body>
+        </html>
+      `;
+      const blob = new Blob([htmlContent], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `DPSS-Kids-Test-${theme}.html`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("HTML export failed:", err);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const exportToWord = () => {
     if (!containerRef.current) return;
-    const content = containerRef.current.innerHTML;
-    const blob = new Blob(['\ufeff', content], {
-      type: 'application/msword'
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `DPSS-Kids-Test-${theme}.doc`;
-    a.click();
+    setIsExporting(true);
+    try {
+      const content = containerRef.current.innerHTML;
+      const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><title>Export HTML to Word</title><style>body { font-family: sans-serif; }</style></head><body>";
+      const footer = "</body></html>";
+      const sourceHTML = header + content + footer;
+      
+      const blob = new Blob(['\ufeff', sourceHTML], {
+        type: 'application/msword'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `DPSS-Kids-Test-${theme}.doc`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Word export failed:", err);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -366,16 +396,36 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button onClick={exportToPDF} disabled={!data} className="p-2 hover:bg-stone-200 rounded-lg transition-colors disabled:opacity-30" title="Export PDF">
-            <Download size={20} />
+          <button 
+            onClick={exportToPDF} 
+            disabled={!data || isExporting} 
+            className="p-2 hover:bg-stone-200 rounded-lg transition-colors disabled:opacity-30 relative" 
+            title="Export PDF"
+          >
+            {isExporting ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
           </button>
-          <button onClick={exportToWord} disabled={!data} className="p-2 hover:bg-stone-200 rounded-lg transition-colors disabled:opacity-30" title="Export Word">
+          <button 
+            onClick={exportToWord} 
+            disabled={!data || isExporting} 
+            className="p-2 hover:bg-stone-200 rounded-lg transition-colors disabled:opacity-30" 
+            title="Export Word"
+          >
             <FileText size={20} />
           </button>
-          <button onClick={exportToHTML} disabled={!data} className="p-2 hover:bg-stone-200 rounded-lg transition-colors disabled:opacity-30" title="Export HTML">
+          <button 
+            onClick={exportToHTML} 
+            disabled={!data || isExporting} 
+            className="p-2 hover:bg-stone-200 rounded-lg transition-colors disabled:opacity-30" 
+            title="Export HTML"
+          >
             <FileCode size={20} />
           </button>
-          <button onClick={() => window.print()} disabled={!data} className="p-2 hover:bg-stone-200 rounded-lg transition-colors disabled:opacity-30" title="Print">
+          <button 
+            onClick={() => window.print()} 
+            disabled={!data || isExporting} 
+            className="p-2 hover:bg-stone-200 rounded-lg transition-colors disabled:opacity-30" 
+            title="Print"
+          >
             <Printer size={20} />
           </button>
         </div>

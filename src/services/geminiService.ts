@@ -33,28 +33,38 @@ export interface WorksheetData {
 }
 
 export async function generateColoringImage(prompt: string): Promise<string> {
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash-image',
-    contents: {
-      parts: [
-        {
-          text: `A simple, clean black and white coloring book page line art of: ${prompt}. No shading, no gradients, thick outlines, white background.`,
+  let lastError: any = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash-image',
+        contents: {
+          parts: [
+            {
+              text: `A simple, clean black and white coloring book page line art of: ${prompt}. No shading, no gradients, thick outlines, white background.`,
+            },
+          ],
         },
-      ],
-    },
-    config: {
-      imageConfig: {
-        aspectRatio: "1:1",
-      },
-    },
-  });
+        config: {
+          imageConfig: {
+            aspectRatio: "1:1",
+          },
+        },
+      });
 
-  for (const part of response.candidates?.[0]?.content?.parts || []) {
-    if (part.inlineData) {
-      return `data:image/png;base64,${part.inlineData.data}`;
+      for (const part of response.candidates?.[0]?.content?.parts || []) {
+        if (part.inlineData) {
+          return `data:image/png;base64,${part.inlineData.data}`;
+        }
+      }
+    } catch (err) {
+      lastError = err;
+      console.warn(`Image generation attempt ${attempt + 1} failed:`, err);
+      // Wait a bit before retrying
+      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
     }
   }
-  throw new Error("No image generated");
+  throw lastError || new Error("No image generated after 3 attempts");
 }
 
 export async function generateWorksheetData(theme: string = "Animals", customWords: string[] = [], level: number = 1, customTracing: { text: string, count: number }[] = []): Promise<WorksheetData> {
