@@ -1,0 +1,5 @@
+{
+  "name": "DPSS Kids Test Generator",
+  "description": "Generate 4-page educational worksheets for kids including coloring, tracing, hidden objects, and word searches. Export to PDF, Word, or HTML.",
+  "requestFramePermissions": []
+}
